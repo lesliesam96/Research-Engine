@@ -4,7 +4,6 @@
 
 A portfolio project that orchestrates **three agent frameworks** and **two LLM providers** behind a single Spring Boot service, with live Server-Sent-Events streaming and production-style observability.
 
-![Architecture](docs/architecture.png)
 
 ---
 
