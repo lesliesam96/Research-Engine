@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Research Engine — agent pipeline dashboard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/marked/12.0.0/marked.min.js"></script>
+<style>
+  :root{
+    --bg:#070A0F; --panel:#0E141D; --panel2:#0B1018; --line:#1A2433; --line2:#27374B;
+    --txt:#E6ECF5; --muted:#7E8DA3; --dim:#46566D;
+    --blue:#3B9EFF; --green:#34E29B; --red:#FF5C6C;
+    --amber:#FFC24B; --purple:#A98BFF; --cyan:#36E0D4;
+    --mono:'JetBrains Mono',ui-monospace,monospace; --sans:'Inter',system-ui,sans-serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--txt);font-family:var(--sans);line-height:1.5;-webkit-font-smoothing:antialiased;padding:0 16px}
+  .wrap{max-width:1080px;margin:0 auto}
+  a{color:var(--cyan);text-decoration:none}
+
+  header{padding:30px 0 14px}
+  .badge-row{display:flex;align-items:center;gap:9px;margin-bottom:12px;flex-wrap:wrap}
+  .live-dot{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 8px var(--green);animation:pulse 1.8s infinite}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
+  .badge{font-family:var(--mono);font-size:11px;letter-spacing:.04em;color:var(--muted);border:1px solid var(--line2);border-radius:6px;padding:3px 9px}
+  h1{font-size:clamp(22px,3.4vw,30px);font-weight:700;letter-spacing:-.02em;line-height:1.15;margin-bottom:8px}
+  h1 .b{color:var(--blue)} h1 .g{color:var(--green)}
+  .sub{color:var(--muted);font-size:14.5px;max-width:70ch}
+  .powered{font-family:var(--mono);font-size:12.5px;color:var(--dim);margin:6px 0 2px}
+  .powered b{color:var(--txt);font-weight:700}
+
+  .console{background:var(--panel);border:1px solid var(--line2);border-radius:13px;margin-top:18px;overflow:hidden}
+  .bar{display:flex;align-items:center;gap:8px;padding:10px 14px;background:var(--panel2);border-bottom:1px solid var(--line)}
+  .tl{display:flex;gap:6px}.tl i{width:11px;height:11px;border-radius:50%;display:block}
+  .tl .r{background:#E0564E}.tl .y{background:#E5B341}.tl .g{background:#52C26E}
+  .bar-title{font-family:var(--mono);font-size:12px;color:var(--muted);margin-left:5px}
+  .bar-status{margin-left:auto;font-family:var(--mono);font-size:11.5px;color:var(--dim)}
+  .body{padding:14px}
+  .field{display:flex;gap:9px}
+  .prompt-line{display:flex;align-items:center;flex:1;background:var(--panel2);border:1px solid var(--line2);border-radius:8px;padding:0 12px;transition:border-color .15s}
+  .prompt-line:focus-within{border-color:var(--blue)}
+  .chev{font-family:var(--mono);color:var(--blue);font-size:14px;margin-right:9px}
+  input[type=text]{flex:1;background:transparent;border:none;outline:none;color:var(--txt);font-family:var(--mono);font-size:14px;padding:11px 0}
+  input[type=text]::placeholder{color:var(--dim)}
+  button{font-family:var(--sans);font-size:14px;font-weight:600;color:#04121F;background:var(--blue);border:none;border-radius:8px;padding:0 20px;cursor:pointer;transition:opacity .15s,transform .08s;white-space:nowrap}
+  button:hover:not(:disabled){opacity:.9}button:active:not(:disabled){transform:translateY(1px)}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  .examples{display:flex;gap:7px;flex-wrap:wrap;margin-top:10px}
+  .ex{font-family:var(--mono);font-size:12px;color:var(--muted);background:transparent;border:1px dashed var(--line2);border-radius:6px;padding:5px 9px;cursor:pointer;transition:all .15s}
+  .ex:hover{color:var(--blue);border-color:var(--blue)}
+
+  /* ===== AGENT PIPELINE (horizontal cards) ===== */
+  .stage{margin-top:18px;display:none}
+  .stage.on{display:block}
+  .stage-title{font-family:var(--mono);font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--dim);margin-bottom:10px;display:flex;justify-content:space-between;align-items:center}
+  .clock{color:var(--muted)}
+  .pipeline{display:grid;grid-template-columns:repeat(5,1fr);gap:9px}
+  @media(max-width:760px){.pipeline{grid-template-columns:repeat(2,1fr)}}
+  .agent{position:relative;background:var(--panel);border:1.5px solid var(--line2);border-radius:11px;padding:13px 11px;transition:all .25s}
+  .agent .ahead{display:flex;align-items:center;gap:7px;margin-bottom:7px}
+  .state{width:9px;height:9px;border-radius:50%;background:var(--dim);flex-shrink:0;transition:all .2s}
+  .agent .aname{font-size:13px;font-weight:700;letter-spacing:-.01em}
+  .agent .arole{font-size:10.5px;color:var(--muted);font-family:var(--mono)}
+  .agent .astat{margin-top:9px;font-size:10px;font-family:var(--mono);color:var(--dim);text-transform:uppercase;letter-spacing:.08em}
+  .agent .prov{position:absolute;top:11px;right:11px;font-size:9px;font-family:var(--mono);padding:2px 6px;border-radius:5px;border:1px solid var(--line2);color:var(--muted)}
+  /* states */
+  .agent.idle .state{background:var(--dim)}
+  .agent.active{border-color:var(--green)}
+  .agent.active .state{background:var(--green);box-shadow:0 0 10px var(--green);animation:blink .9s infinite}
+  .agent.active .astat{color:var(--green)}
+  .agent.done{border-color:var(--line2)}
+  .agent.done .state{background:var(--blue);box-shadow:0 0 6px var(--blue)}
+  .agent.done .astat{color:var(--blue)}
+  .agent.gem.active{border-color:var(--blue)} .agent.gem.active .state{background:var(--blue);box-shadow:0 0 10px var(--blue)} .agent.gem.active .astat{color:var(--blue)}
+  @keyframes blink{0%,100%{opacity:1}50%{opacity:.25}}
+  .connector{position:absolute;top:50%;right:-9px;width:9px;height:2px;background:var(--line2);z-index:1}
+
+  /* ===== metrics row ===== */
+  .metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:9px;margin-top:14px}
+  @media(max-width:760px){.metrics{grid-template-columns:repeat(2,1fr)}}
+  .metric{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:11px 13px}
+  .metric .mlabel{font-size:10.5px;font-family:var(--mono);color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+  .metric .mval{font-size:22px;font-weight:700;margin-top:3px;font-variant-numeric:tabular-nums}
+  .metric.blue .mval{color:var(--blue)} .metric.green .mval{color:var(--green)}
+  .metric.amber .mval{color:var(--amber)} .metric.red .mval{color:var(--red)}
+
+  /* ===== two columns: embeddings + log ===== */
+  .cols{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}
+  @media(max-width:860px){.cols{grid-template-columns:1fr}}
+  .pane{background:var(--panel);border:1px solid var(--line2);border-radius:11px;overflow:hidden;display:flex;flex-direction:column}
+  .pane-head{padding:10px 13px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between}
+  .pane-head .pt{font-family:var(--mono);font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+  .pane-head .pc{font-family:var(--mono);font-size:11px;color:var(--green)}
+  .pane-body{padding:10px 13px;max-height:300px;overflow-y:auto}
+  .pane-body::-webkit-scrollbar{width:6px}.pane-body::-webkit-scrollbar-thumb{background:var(--line2);border-radius:3px}
+
+  /* embedding chips */
+  .emb{display:flex;align-items:flex-start;gap:8px;padding:6px 0;border-bottom:1px solid var(--line);animation:fade .25s}
+  .emb:last-child{border-bottom:none}
+  .emb .vec{width:26px;height:26px;border-radius:6px;background:rgba(52,226,155,.12);border:1px solid rgba(52,226,155,.3);display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:11px;color:var(--green)}
+  .emb .etext{font-size:12px;color:#C5D2E3;line-height:1.4}
+  .emb .emeta{font-size:10px;font-family:var(--mono);color:var(--dim);margin-top:2px}
+
+  /* log lines */
+  .log{font-family:var(--mono);font-size:12px;line-height:1.7}
+  .ln{display:flex;gap:9px;padding:1px 0;animation:fade .25s}
+  @keyframes fade{from{opacity:0;transform:translateY(2px)}to{opacity:1;transform:none}}
+  .ln .t{color:var(--dim);flex-shrink:0;width:46px}
+  .ln .tag{flex-shrink:0;width:72px;font-weight:700}
+  .ln .msg{color:#AEBCD0;word-break:break-word}
+  .tag.search{color:var(--cyan)} .tag.fetch{color:var(--purple)} .tag.embedding{color:var(--green)}
+  .tag.retrieval{color:var(--amber)} .tag.agent{color:var(--blue)} .tag.score{color:var(--red)}
+  .tag.loop{color:var(--muted)} .tag.factcheck{color:var(--blue)} .tag.done{color:var(--green)}
+  .tag.reset{color:var(--dim)} .tag.start{color:var(--dim)} .tag.error{color:var(--red)}
+
+  /* score history */
+  .scores{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}
+  .schip{font-family:var(--mono);font-size:11px;padding:3px 8px;border-radius:6px;border:1px solid var(--line2);color:var(--muted)}
+  .schip b{color:var(--txt)}
+  .schip.low{border-color:rgba(255,92,108,.4);color:var(--red)}
+  .schip.mid{border-color:rgba(255,194,75,.4);color:var(--amber)}
+  .schip.high{border-color:rgba(52,226,155,.4);color:var(--green)}
+
+  /* report */
+  .report{display:none;margin:24px 0 60px}.report.on{display:block}
+  .rbar{display:flex;align-items:center;justify-content:space-between;padding-bottom:12px;border-bottom:1px solid var(--line2);margin-bottom:20px;flex-wrap:wrap;gap:9px}
+  .rbar h2{font-size:18px;font-weight:600}
+  .ractions{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+  .langsel{font-family:var(--mono);font-size:11.5px;color:var(--muted);background:var(--panel2);border:1px solid var(--line2);border-radius:6px;padding:5px 8px;cursor:pointer;outline:none}
+  .langsel:focus{border-color:var(--blue)}
+  .rmeta{font-family:var(--mono);font-size:11.5px;color:var(--muted)}
+  .copy{font-family:var(--mono);font-size:11.5px;color:var(--muted);background:transparent;border:1px solid var(--line2);border-radius:6px;padding:5px 10px;cursor:pointer}
+  .copy:hover{border-color:var(--cyan);color:var(--cyan)}
+  .md{font-size:14.5px;color:#D2DCE8}
+  .md h1{font-size:23px;font-weight:700;margin:0 0 8px;color:#fff}
+  .md h2{font-size:18px;font-weight:600;margin:24px 0 9px;color:#fff}
+  .md h3{font-size:15px;font-weight:600;margin:16px 0 6px}
+  .md p{margin:9px 0}.md ul,.md ol{margin:9px 0 9px 20px}.md li{margin:4px 0}
+  .md strong{color:#fff;font-weight:600}
+  .md table{border-collapse:collapse;width:100%;margin:14px 0;font-size:13px}
+  .md th,.md td{border:1px solid var(--line2);padding:8px 11px;text-align:left;vertical-align:top}
+  .md th{background:var(--panel);color:#fff;font-weight:600}
+  .md hr{border:none;border-top:1px solid var(--line2);margin:22px 0}
+  .md code{font-family:var(--mono);font-size:12px;background:var(--panel);padding:2px 6px;border-radius:4px;color:var(--cyan)}
+  .gemini-block{background:rgba(59,158,255,.06);border:1px solid rgba(59,158,255,.28);border-left:3px solid var(--blue);border-radius:10px;padding:2px 18px 14px;margin-top:26px}
+  .gemini-block h2{color:var(--blue)}
+  .err{display:none;margin-top:14px;padding:12px 15px;border-radius:9px;background:rgba(255,92,108,.08);border:1px solid rgba(255,92,108,.3);color:#FFB3BA;font-size:14px;font-family:var(--mono)}
+  .err.on{display:block}
+  footer{border-top:1px solid var(--line);padding:18px 0 40px;margin-top:14px;font-family:var(--mono);font-size:11.5px;color:var(--dim);display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+  @media(prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="badge-row">
+      <span class="live-dot"></span>
+      <span class="badge">multi-agent · live dashboard</span>
+    </div>
+    <h1>Give it a topic, <span class="b" style="font-weight:400">Claude agents</span> research &amp; write,<br>a <span class="g" style="font-weight:400">Gemini agent</span> fact-checks.</h1>
+    <p class="powered">powered by <b class="lc">LangChain4J</b> &amp; <b class="adk">Google ADK</b></p>
+    <p class="sub">Watch each agent activate in turn, embeddings build the knowledge base, and the critic score climb — streamed live from the backend.</p>
+  </header>
+  <div class="console">
+    <div class="bar">
+      <div class="tl"><i class="r"></i><i class="y"></i><i class="g"></i></div>
+      <span class="bar-title">research-engine — pipeline</span>
+      <span class="bar-status" id="barStatus">idle</span>
+    </div>
+    <div class="body">
+      <div class="field">
+        <div class="prompt-line"><span class="chev">&gt;</span>
+          <input type="text" id="topic" placeholder="research topic, e.g. the AI agents market in 2026" autocomplete="off">
+        </div>
+        <button id="go">Run pipeline</button>
+      </div>
+      <div class="examples" id="examples">
+        <button class="ex">the AI agents market in 2026</button>
+        <button class="ex">the vector database market in 2026</button>
+        <button class="ex">enterprise LLM adoption in 2026</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- agent pipeline -->
+  <div class="stage" id="stage">
+    <div class="stage-title"><span>agent pipeline</span><span class="clock" id="clock">00:00</span></div>
+    <div class="pipeline" id="pipeline">
+      <div class="agent idle" data-agent="researcher"><span class="prov">Claude</span>
+        <div class="ahead"><span class="state"></span><span class="aname">Researcher</span></div>
+        <div class="arole">web + memorise</div><div class="astat">idle</div>
+        <div class="connector"></div></div>
+      <div class="agent idle" data-agent="analyst"><span class="prov">Claude</span>
+        <div class="ahead"><span class="state"></span><span class="aname">Analyst</span></div>
+        <div class="arole">organise + gaps</div><div class="astat">idle</div>
+        <div class="connector"></div></div>
+      <div class="agent idle" data-agent="writer"><span class="prov">Claude</span>
+        <div class="ahead"><span class="state"></span><span class="aname">Writer</span></div>
+        <div class="arole">draft + revise</div><div class="astat">idle</div>
+        <div class="connector"></div></div>
+      <div class="agent idle" data-agent="critic"><span class="prov">Claude</span>
+        <div class="ahead"><span class="state"></span><span class="aname">Critic</span></div>
+        <div class="arole">score + type</div><div class="astat">idle</div>
+        <div class="connector"></div></div>
+      <div class="agent idle gem" data-agent="factchecker"><span class="prov">Gemini</span>
+        <div class="ahead"><span class="state"></span><span class="aname">Fact-Checker</span></div>
+        <div class="arole">verify</div><div class="astat">idle</div></div>
+    </div>
+
+    <!-- metrics -->
+    <div class="metrics">
+      <div class="metric green"><div class="mlabel">embeddings</div><div class="mval" id="mEmb">0</div></div>
+      <div class="metric blue"><div class="mlabel">searches</div><div class="mval" id="mSearch">0</div></div>
+      <div class="metric amber"><div class="mlabel">revisions</div><div class="mval" id="mRev">0</div></div>
+      <div class="metric red"><div class="mlabel">last score</div><div class="mval" id="mScore">—</div></div>
+    </div>
+
+    <!-- score history -->
+    <div class="scores" id="scores"></div>
+
+    <!-- two panes -->
+    <div class="cols">
+      <div class="pane">
+        <div class="pane-head"><span class="pt">knowledge base · embeddings</span><span class="pc" id="embCount">0 vectors</span></div>
+        <div class="pane-body" id="embBody"></div>
+      </div>
+      <div class="pane">
+        <div class="pane-head"><span class="pt">event stream</span><span class="pc" id="logCount"></span></div>
+        <div class="pane-body"><div class="log" id="log"></div></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="err" id="err"></div>
+
+  <div class="report" id="report">
+    <div class="rbar"><h2>Report</h2><span class="rmeta" id="rmeta"></span>
+      <div class="ractions">
+        <select id="langSel" class="langsel">
+          <option value="French">Français</option>
+          <option value="Spanish">Español</option>
+          <option value="German">Deutsch</option>
+          <option value="Italian">Italiano</option>
+          <option value="Portuguese">Português</option>
+          <option value="Chinese">中文</option>
+          <option value="Arabic">العربية</option>
+        </select>
+        <button class="copy" id="translateBtn">translate</button>
+        <button class="copy" id="origBtn" style="display:none">show original</button>
+        <button class="copy" id="copyBtn">copy markdown</button>
+      </div></div>
+    <div class="md" id="md"></div>
+  </div>
+
+  <footer><span>research-engine · Claude × Gemini</span><span>GET /reports/stream · /actuator/metrics</span></footer>
+</div>
+
+<script>
+const $=s=>document.querySelector(s);
+const topic=$('#topic'),go=$('#go'),stage=$('#stage'),log=$('#log');
+const report=$('#report'),md=$('#md'),rmeta=$('#rmeta'),err=$('#err');
+const clock=$('#clock'),barStatus=$('#barStatus');
+const embBody=$('#embBody'),embCount=$('#embCount');
+const mEmb=$('#mEmb'),mSearch=$('#mSearch'),mRev=$('#mRev'),mScore=$('#mScore'),scoresEl=$('#scores');
+let es=null,t0=0,clockInt=null,fullReport='';
+let nEmb=0,nSearch=0,nRev=0,curAgent=null;
+const order=['researcher','analyst','writer','critic','factchecker'];
+
+function pad(n){return String(n).padStart(2,'0')}
+function startClock(){t0=Date.now();clockInt=setInterval(()=>{const s=Math.floor((Date.now()-t0)/1000);clock.textContent=pad(Math.floor(s/60))+':'+pad(s%60)},500)}
+function stopClock(){if(clockInt)clearInterval(clockInt)}
+function ts(){const s=Math.floor((Date.now()-t0)/1000);return pad(Math.floor(s/60))+':'+pad(s%60)}
+
+function setAgent(name){
+  if(curAgent && curAgent!==name){
+    const prev=document.querySelector(`.agent[data-agent="${curAgent}"]`);
+    if(prev){prev.classList.remove('active','idle');prev.classList.add('done');prev.querySelector('.astat').textContent='done';}
+  }
+  const el=document.querySelector(`.agent[data-agent="${name}"]`);
+  if(el){el.classList.remove('idle','done');el.classList.add('active');el.querySelector('.astat').textContent='running';}
+  curAgent=name;
+}
+function detectAgent(detail){
+  const d=detail.toLowerCase();
+  if(d.startsWith('researcher'))return'researcher';
+  if(d.startsWith('analyst'))return'analyst';
+  if(d.startsWith('writer'))return'writer';
+  if(d.startsWith('critic'))return'critic';
+  if(d.startsWith('fact'))return'factchecker';
+  return null;
+}
+
+function addLog(step,detail){
+  const row=document.createElement('div');row.className='ln';
+  row.innerHTML=`<span class="t">${ts()}</span><span class="tag ${step}">${step}</span><span class="msg"></span>`;
+  row.querySelector('.msg').textContent=detail;
+  log.appendChild(row);log.parentElement.scrollTop=log.parentElement.scrollHeight;
+}
+function addEmbedding(detail){
+  nEmb++;mEmb.textContent=nEmb;embCount.textContent=nEmb+' vectors';
+  let label=detail.replace(/^chunking \+ embedding:\s*/i,'');
+  const row=document.createElement('div');row.className='emb';
+  row.innerHTML=`<span class="vec">▦</span><div><div class="etext"></div><div class="emeta">384-dim · AllMiniLM · indexed ✓</div></div>`;
+  row.querySelector('.etext').textContent=label;
+  embBody.insertBefore(row,embBody.firstChild);
+  while(embBody.children.length>40)embBody.removeChild(embBody.lastChild);
+}
+function addScore(detail){
+  const m=detail.match(/(\d+)\/10/);const type=(detail.match(/type:\s*(\w+)/i)||[])[1]||'';
+  if(!m)return;const n=+m[1];mScore.textContent=n+'/10';
+  const chip=document.createElement('span');
+  chip.className='schip '+(n>=8?'high':n>=5?'mid':'low');
+  chip.innerHTML=`<b>${n}/10</b> ${type}`;
+  scoresEl.appendChild(chip);
+}
+
+function reset(){
+  log.innerHTML='';embBody.innerHTML='';scoresEl.innerHTML='';err.classList.remove('on');report.classList.remove('on');
+  stage.classList.add('on');fullReport='';nEmb=nSearch=nRev=0;curAgent=null;
+  mEmb.textContent='0';mSearch.textContent='0';mRev.textContent='0';mScore.textContent='—';embCount.textContent='0 vectors';
+  document.querySelectorAll('.agent').forEach(a=>{a.classList.remove('active','done');a.classList.add('idle');a.querySelector('.astat').textContent='idle';});
+  if(es){es.close();es=null}stopClock();
+}
+function finishAll(){
+  document.querySelectorAll('.agent').forEach(a=>{if(a.classList.contains('active')){a.classList.remove('active');a.classList.add('done');a.querySelector('.astat').textContent='done';}});
+}
+
+function renderReport(text,tv){
+  fullReport=text;rmeta.textContent=tv||'';
+  const marker='## INDEPENDENT FACT-CHECK';
+  let main=text,gem='';const idx=text.indexOf(marker);
+  if(idx!==-1){main=text.slice(0,idx);gem=text.slice(idx)}
+  md.innerHTML='';
+  const m=document.createElement('div');m.innerHTML=marked.parse(main);md.appendChild(m);
+  if(gem){const g=document.createElement('div');g.className='gemini-block';g.innerHTML=marked.parse(gem.replace(/^---\s*/,''));md.appendChild(g)}
+  report.classList.add('on');report.scrollIntoView({behavior:'smooth',block:'start'});
+}
+
+function launch(){
+  const q=topic.value.trim();if(!q){topic.focus();return}
+  reset();go.disabled=true;topic.disabled=true;go.textContent='Running…';barStatus.textContent='running';startClock();
+  es=new EventSource('/reports/stream?topic='+encodeURIComponent(q));
+  es.addEventListener('progress',e=>{
+    const sep=e.data.indexOf('|');
+    const step=sep===-1?'start':e.data.slice(0,sep);
+    const detail=sep===-1?e.data:e.data.slice(sep+1);
+    if(step==='agent'||step==='factcheck'){const a=detectAgent(detail);if(a)setAgent(a)}
+    if(step==='search'&&/web search/i.test(detail)){nSearch++;mSearch.textContent=nSearch}
+    if(step==='embedding'){addEmbedding(detail)}
+    if(step==='score'){addScore(detail)}
+    if(step==='loop'&&/re-research|revising|data gap|writing issue/i.test(detail)){nRev++;mRev.textContent=nRev}
+    addLog(step,detail);
+  });
+  es.addEventListener('report',e=>{
+    stopClock();barStatus.textContent='done';finishAll();
+    renderReport(e.data,q);es.close();es=null;
+    go.disabled=false;topic.disabled=false;go.textContent='Run pipeline';
+  });
+  es.addEventListener('error',()=>{
+    stopClock();barStatus.textContent='error';
+    if(!report.classList.contains('on')){err.textContent='Stream failed. Make sure the server is running, then try again.';err.classList.add('on')}
+    if(es){es.close();es=null}go.disabled=false;topic.disabled=false;go.textContent='Run pipeline';
+  });
+}
+go.addEventListener('click',launch);
+topic.addEventListener('keydown',e=>{if(e.key==='Enter')launch()});
+$('#examples').addEventListener('click',e=>{if(e.target.classList.contains('ex')){topic.value=e.target.textContent;topic.focus()}});
+$('#copyBtn').addEventListener('click',()=>{navigator.clipboard.writeText(fullReport).then(()=>{const b=$('#copyBtn');b.textContent='copied ✓';setTimeout(()=>b.textContent='copy markdown',1500)})});
+let translatedText=null, showingTranslation=false;
+$('#translateBtn').addEventListener('click',async()=>{
+  const btn=$('#translateBtn'), lang=$('#langSel').value;
+  if(!fullReport)return;
+  btn.textContent='translating…'; btn.disabled=true;
+  try{
+    const r=await fetch('/translate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:fullReport,lang})});
+    const data=await r.json();
+    translatedText=data.translation;
+    showingTranslation=true;
+    renderMarkdownInto(translatedText);
+    $('#origBtn').style.display='';
+    btn.textContent='translate';
+  }catch(e){ btn.textContent='failed'; setTimeout(()=>btn.textContent='translate',1500); }
+  btn.disabled=false;
+});
+$('#origBtn').addEventListener('click',()=>{
+  showingTranslation=false;
+  renderMarkdownInto(fullReport);
+  $('#origBtn').style.display='none';
+});
+function renderMarkdownInto(text){
+  const marker='## INDEPENDENT FACT-CHECK';
+  let main=text,gem='';const idx=text.indexOf(marker);
+  if(idx!==-1){main=text.slice(0,idx);gem=text.slice(idx)}
+  md.innerHTML='';
+  const m=document.createElement('div');m.innerHTML=marked.parse(main);md.appendChild(m);
+  if(gem){const g=document.createElement('div');g.className='gemini-block';g.innerHTML=marked.parse(gem.replace(/^---\s*/,''));md.appendChild(g)}
+}
+</script>
+</body>
+</html>

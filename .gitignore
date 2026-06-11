@@ -1,0 +1,31 @@
+# Maven
+target/
+*.jar
+*.war
+
+# IntelliJ IDEA
+.idea/
+*.iml
+*.iws
+out/
+
+# VS Code / Eclipse
+.vscode/
+.classpath
+.project
+.settings/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+
+# Secrets — ne jamais committer de clés
+.env
+*.env
+application-local.properties
+
+# Qdrant local (si réutilisé)
+qdrant_storage/
