@@ -1,5 +1,8 @@
 # 🔬 Research Engine — Autonomous Multi-Agent Research & Report System
 
+<a href="https://github.com/lesliesam96"><img src="https://raw.githubusercontent.com/lesliesam96/lesliesam96/8435982063e13874a747ebf7523bd88e718faa98/assets/samanthapeak-banner.png" width="640" alt="SamanthaPeak — Intelligence. Engineered for Trust."></a>
+
+
 > Give it a topic. Four **Claude** agents research the web, build a vector knowledge base, draft a sourced report and critique it in a loop — then an independent **Gemini** agent fact-checks the result. Every step streams live to the browser, and the final report can be translated on demand.
 
 A portfolio project that orchestrates **three agent frameworks** and **two LLM providers** behind a single Spring Boot service, with live Server-Sent-Events streaming and production-style observability.
